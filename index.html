@@ -3,752 +3,792 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1a1a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="EKIDEN 3D">
-<link id="pwa-icon" rel="apple-touch-icon" href="">
-<link id="pwa-manifest" rel="manifest" href="">
-<title>3D 駅伝ゲーム スマホ完全版 - EKIDEN 3D</title>
+<meta name="apple-mobile-web-app-title" content="TRACK FPS">
+<title>TRACK FPS - 3D陸上</title>
 <style>
-  * {
-    box-sizing: border-box; margin: 0; padding: 0;
-    user-select: none; -webkit-user-select: none;
-    -webkit-touch-callout: none; touch-action: none;
-  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    background: #1a1a2e;
-    font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', sans-serif;
-    color: #fff;
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #111; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    touch-action: none;
   }
-  #canvas-container { width: 100vw; height: 100vh; display: block; }
+  canvas { display: block; width: 100%; height: 100%; }
 
-  /* HUD */
+  /* HUD (画像風・左上) */
   #hud {
-    position: absolute; inset: 0;
-    pointer-events: none;
-    padding: max(12px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)) 12px;
-    display: flex; flex-direction: column; justify-content: space-between;
+    position: fixed; top: env(safe-area-inset-top, 14px); left: 14px;
+    color: #fff; pointer-events: none; z-index: 10;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 2px #000;
+    display: none;
   }
-  .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .panel {
-    background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 8px 12px;
-  }
-  .label { font-size: 10px; letter-spacing: 0.5px; color: #94a3b8; }
-  .value { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .accent { color: #fbbf24; }
-  .tasuki-badge {
-    display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px;
-    vertical-align: middle;
-  }
-  .top-right { display: flex; gap: 6px; align-items: center; }
-  #sound-btn {
-    pointer-events: auto; background: rgba(15, 23, 42, 0.78);
-    border: 1px solid rgba(255,255,255,0.22); color: #fff;
-    border-radius: 10px; width: 40px; height: 40px; font-size: 18px;
-    display: flex; justify-content: center; align-items: center;
+  #hud .dist-row { display: flex; align-items: baseline; gap: 4px; }
+  #hud-dist { font-size: 46px; font-weight: 900; letter-spacing: -1px; line-height: 1; }
+  #hud .unit { font-size: 16px; font-weight: 800; }
+  #hud-time { font-size: 24px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #hud-pace { font-size: 19px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #hud-rank { font-size: 24px; font-weight: 900; margin-top: 4px; }
+  #hud-hr { font-size: 19px; font-weight: 800; margin-top: 2px; color: #fff; }
+  #hud-hr span.heart { color: #ff4d6d; }
+
+  /* 右上メニューボタン */
+  #btn-menu {
+    position: fixed; top: env(safe-area-inset-top, 14px); right: 14px;
+    z-index: 15; background: rgba(0,0,0,0.45); color: #fff;
+    border: 1px solid rgba(255,255,255,0.4); border-radius: 20px;
+    padding: 6px 14px; font-size: 13px; font-weight: 700; display: none;
   }
 
-  /* 進捗バー */
-  .progress-wrap { width: 100%; margin-top: 8px; }
-  .track-bar {
-    position: relative; height: 8px; background: rgba(255,255,255,0.15);
-    border-radius: 4px; margin-top: 4px; overflow: hidden;
+  /* 疲労・リズムバー */
+  #gauges {
+    position: fixed; bottom: calc(env(safe-area-inset-bottom, 12px) + 74px); left: 50%;
+    transform: translateX(-50%); width: 82%; max-width: 340px;
+    pointer-events: none; z-index: 10; display: none;
   }
-  .track-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #fbbf24); border-radius: 4px; }
-  .marker { position: absolute; top: 0; width: 2px; height: 100%; background: #fff; opacity: 0.8; }
-
-  /* メッセージ通知 */
-  #center-msg {
-    position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%);
-    font-size: 28px; font-weight: 900; text-shadow: 0 3px 16px rgba(0,0,0,0.85);
-    opacity: 0; transition: opacity 0.2s, transform 0.2s;
-    text-align: center; pointer-events: none; white-space: nowrap;
+  .bar-wrap {
+    height: 8px; background: rgba(0,0,0,0.55); border-radius: 4px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.3); margin-bottom: 6px;
   }
-  #center-msg.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
-
-  /* 下部エリア */
-  .bottom-area { display: flex; flex-direction: column; gap: 12px; width: 100%; }
-  .stamina-panel { width: 100%; }
-  .bar-bg { height: 12px; background: rgba(255,255,255,0.18); border-radius: 6px; margin-top: 4px; overflow: hidden; }
-  .bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #22c55e, #86efac); transition: width 0.05s linear; }
-  .bar-fill.low { background: linear-gradient(90deg, #ef4444, #f87171); }
-
-  /* タッチボタン */
-  .touch-controls {
-    display: flex; justify-content: space-between; align-items: center;
-    width: 100%; gap: 12px; pointer-events: auto;
-  }
-  .dpad { display: flex; gap: 12px; }
-  .touch-btn {
-    width: 70px; height: 70px; border-radius: 50%;
-    background: rgba(15, 23, 42, 0.65); border: 2px solid rgba(255,255,255,0.35);
-    color: #fff; font-size: 26px; font-weight: 900;
-    display: flex; justify-content: center; align-items: center;
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-  }
-  .touch-btn.active { background: rgba(255,255,255,0.35); transform: scale(0.94); }
-  .dash-btn {
-    width: 84px; height: 84px; border-radius: 50%;
-    background: rgba(234, 88, 12, 0.78); border: 2px solid #fdba74;
-    color: #fff; font-size: 16px; font-weight: 900; letter-spacing: 1px;
-    display: flex; justify-content: center; align-items: center;
-    box-shadow: 0 4px 16px rgba(234, 88, 12, 0.5);
-  }
-  .dash-btn.active {
-    background: rgba(249, 115, 22, 0.98); transform: scale(0.94);
-    box-shadow: 0 0 20px rgba(251, 146, 60, 0.9);
+  #stamina-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3b30, #ffcc00, #34c759); transition: width 0.08s; }
+  #rhythm-msg {
+    text-align: center; font-size: 15px; font-weight: 900; color: #fff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.9); min-height: 20px;
   }
 
-  /* リレータイミングボタン */
-  #relay-btn {
-    position: absolute; bottom: 165px; left: 50%; transform: translateX(-50%);
-    background: linear-gradient(135deg, #facc15, #f59e0b); color: #111;
-    border: 3px solid #fff; font-weight: 900; font-size: 19px;
-    padding: 12px 28px; border-radius: 999px;
-    box-shadow: 0 0 28px rgba(250, 204, 21, 0.9);
-    display: none; pointer-events: auto; z-index: 5;
-    animation: pulse 0.4s infinite alternate; white-space: nowrap;
+  /* 左右タップガイド */
+  #tap-zones {
+    position: fixed; bottom: env(safe-area-inset-bottom, 10px); left: 0; right: 0;
+    display: none; justify-content: space-between; padding: 0 18px;
+    pointer-events: none; z-index: 9;
   }
-  @keyframes pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.07); } }
+  .tap-btn {
+    width: 44%; height: 56px; border-radius: 16px;
+    border: 2px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.9); font-size: 18px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+  .tap-btn.active { background: rgba(255,230,0,0.45); border-color: #ffe600; transform: scale(0.95); }
 
-  /* オーバーレイ画面 */
-  #overlay {
-    position: absolute; inset: 0; background: rgba(15, 23, 42, 0.88);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    display: flex; flex-direction: column; justify-content: center; align-items: center;
-    z-index: 20; text-align: center; padding: 24px;
+  /* オーバーレイ画面（タイトル / リザルト） */
+  .overlay {
+    position: fixed; inset: 0; z-index: 30;
+    background: linear-gradient(180deg, rgba(10,12,20,0.82), rgba(20,10,10,0.92));
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; color: #fff; text-align: center;
   }
-  #overlay h1 { font-size: 40px; font-weight: 900; letter-spacing: 3px; margin-bottom: 12px; color: #fbbf24; }
-  #overlay p { font-size: 14px; color: #cbd5e1; max-width: 340px; line-height: 1.7; margin-bottom: 22px; }
-  .btn {
-    background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; border: none;
-    padding: 15px 40px; font-size: 18px; font-weight: 800; border-radius: 999px;
-    cursor: pointer; box-shadow: 0 8px 25px rgba(234, 88, 12, 0.5);
+  .overlay h1 {
+    font-size: 36px; font-weight: 900; margin: 0 0 6px; letter-spacing: 1px;
+    background: linear-gradient(90deg, #ffe600, #ff6b35); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
   }
-  #result-stats {
-    display: none; margin-bottom: 20px; background: rgba(255,255,255,0.1);
-    padding: 14px 20px; border-radius: 12px; font-size: 15px; line-height: 1.9;
-    width: 100%; max-width: 340px;
+  .subtitle { font-size: 14px; color: #ddd; margin-bottom: 18px; line-height: 1.5; }
+  .events-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    width: 100%; max-width: 340px; margin-bottom: 20px;
   }
+  .event-btn {
+    background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.3);
+    border-radius: 12px; padding: 12px 6px; color: #fff; font-size: 17px; font-weight: 900;
+  }
+  .event-btn.selected { background: #ffe600; color: #111; border-color: #fff; }
+  .event-btn small { display: block; font-size: 10px; font-weight: 600; opacity: 0.8; margin-top: 2px; }
+  .start-btn {
+    width: 100%; max-width: 320px; padding: 16px; border: none; border-radius: 30px;
+    background: linear-gradient(90deg, #ff3b30, #ff9500); color: #fff;
+    font-size: 20px; font-weight: 900; box-shadow: 0 6px 20px rgba(255,59,48,0.45);
+  }
+  .hint { font-size: 12px; color: #ccc; margin-top: 14px; line-height: 1.5; }
+  .best-box { font-size: 13px; color: #ffe600; margin-bottom: 14px; font-weight: 700; }
+
+  #result-screen { display: none; }
+  .res-card {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 18px; padding: 20px; width: 100%; max-width: 320px; margin-bottom: 18px;
+  }
+  .res-rank { font-size: 42px; font-weight: 900; color: #ffe600; }
+  .res-time { font-size: 32px; font-weight: 900; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .res-sub { font-size: 14px; color: #eee; }
 </style>
 </head>
 <body>
 
-<div id="canvas-container"></div>
+<canvas id="game"></canvas>
 
+<!-- HUD -->
 <div id="hud">
-  <div>
-    <div class="top-bar">
-      <div class="panel">
-        <div class="label">区間 / 順位</div>
-        <div class="value"><span id="leg-display">第1区</span> <span class="accent" id="rank-display">1st</span></div>
-      </div>
-      <div class="top-right">
-        <div class="panel" style="text-align:right;">
-          <div class="label">タイム</div>
-          <div class="value" id="time-display">00:00.00</div>
-        </div>
-        <button id="sound-btn" aria-label="サウンド切替">🔊</button>
-      </div>
-    </div>
-    <div class="panel progress-wrap">
-      <div style="display:flex;justify-content:space-between;">
-        <span class="label">コース進捗</span>
-        <span class="label" id="dist-display">0m / 600m</span>
-      </div>
-      <div class="track-bar">
-        <div class="track-fill" id="progress-fill"></div>
-        <div class="marker" style="left: 33.33%"></div>
-        <div class="marker" style="left: 66.66%"></div>
-      </div>
-    </div>
+  <div class="dist-row"><span id="hud-dist">800</span><span class="unit">m LEFT</span></div>
+  <div id="hud-time">0:00.00</div>
+  <div id="hud-pace">--.- 秒/100m</div>
+  <div id="hud-rank">1位</div>
+  <div id="hud-hr"><span class="heart">♡</span> <span id="hr-val">92</span> bpm</div>
+</div>
+<button id="btn-menu">種目選択</button>
+
+<div id="gauges">
+  <div id="rhythm-msg"></div>
+  <div class="bar-wrap"><div id="stamina-bar"></div></div>
+</div>
+
+<div id="tap-zones">
+  <div class="tap-btn" id="btn-L">左足 (L)</div>
+  <div class="tap-btn" id="btn-R">右足 (R)</div>
+</div>
+
+<!-- タイトル画面 -->
+<div class="overlay" id="title-screen">
+  <h1>TRACK FPS</h1>
+  <div class="subtitle">一人称視点 × スピードスターズ風操作<br>オフライン対応 陸上トラックゲーム</div>
+  <div class="best-box" id="best-record">自己ベスト: --</div>
+  <div class="events-grid" id="events-grid">
+    <button class="event-btn" data-dist="100">100m<small>全力疾走</small></button>
+    <button class="event-btn" data-dist="200">200m<small>カーブ</small></button>
+    <button class="event-btn" data-dist="400">400m<small>1周</small></button>
+    <button class="event-btn selected" data-dist="800">800m<small>2周</small></button>
+    <button class="event-btn" data-dist="1500">1500m<small>3.75周</small></button>
+    <button class="event-btn" data-dist="5000">5000m<small>12.5周</small></button>
   </div>
-
-  <div id="center-msg"></div>
-  <button id="relay-btn">タップでたすきリレー！</button>
-
-  <div class="bottom-area">
-    <div class="panel stamina-panel">
-      <div style="display:flex;justify-content:space-between;">
-        <span class="label"><span class="tasuki-badge" id="runner-color"></span>スタミナ</span>
-        <span class="label" id="speed-display">0.0 m/s</span>
-      </div>
-      <div class="bar-bg">
-        <div class="bar-fill" id="stamina-fill"></div>
-      </div>
-    </div>
-
-    <div class="touch-controls">
-      <div class="dpad">
-        <div class="touch-btn" id="btn-left">◀</div>
-        <div class="touch-btn" id="btn-right">▶</div>
-      </div>
-      <div class="dash-btn" id="btn-dash">DASH</div>
-    </div>
+  <button class="start-btn" id="btn-start">スタート！</button>
+  <div class="hint">
+    画面の <b>左半分・右半分を交互にタップ</b> して走る！<br>
+    長距離は飛ばしすぎると後半バテるのでペース配分がカギ
   </div>
 </div>
 
-<div id="overlay">
-  <h1 id="overlay-title">EKIDEN 3D</h1>
-  <p id="overlay-desc">
-    効果音・振動・ホーム画面追加対応の3D駅伝！<br>
-    <b>◀ ▶</b>（または画面スワイプ）で移動、<br>
-    <b>DASH</b>長押しで加速！<br>
-    黄色い中継所で光るボタンをタップすると加速ボーナス！
-  </p>
-  <div id="result-stats"></div>
-  <button class="btn" id="start-btn">レーススタート</button>
+<!-- リザルト画面 -->
+<div class="overlay" id="result-screen">
+  <h1>GOAL!!</h1>
+  <div class="res-card">
+    <div id="res-event" style="font-size:15px;font-weight:800;opacity:0.85;">800m</div>
+    <div class="res-rank" id="res-rank">1位</div>
+    <div class="res-time" id="res-time">1:54.23</div>
+    <div class="res-sub" id="res-pace">平均 14.3 秒/100m</div>
+    <div class="res-sub" id="res-newbest" style="color:#ffe600;font-weight:900;margin-top:6px;"></div>
+  </div>
+  <button class="start-btn" id="btn-retry">もう一回走る</button>
+  <button class="event-btn" id="btn-back" style="margin-top:12px;width:100%;max-width:320px;">種目を選ぶ</button>
 </div>
 
-<script type="importmap">
-  { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
-</script>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
 
-<script type="module">
-import * as THREE from 'three';
+  // サウンド（完全オフライン Web Audio API）
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playStep(pitch = 1, vol = 0.08) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.06);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.075);
+  }
+  function playBeep(freq = 880, dur = 0.14) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + dur + 0.02);
+  }
 
-// --- PWA アイコン & マニフェストを動的生成 ---
-(function setupPWA() {
-  const svgIcon = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-      <rect width="192" height="192" rx="40" fill="#1e293b"/>
-      <path d="M20 155 L172 35" stroke="#fbbf24" stroke-width="26" stroke-linecap="round"/>
-      <circle cx="96" cy="96" r="46" fill="none" stroke="#38bdf8" stroke-width="10"/>
-      <text x="96" y="108" font-family="sans-serif" font-weight="900" font-size="38" fill="#ffffff" text-anchor="middle">駅伝</text>
-    </svg>`;
-  const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgIcon)));
-  document.getElementById('pwa-icon').href = iconUrl;
+  // UI要素
+  const hud = document.getElementById('hud');
+  const hudDist = document.getElementById('hud-dist');
+  const hudTime = document.getElementById('hud-time');
+  const hudPace = document.getElementById('hud-pace');
+  const hudRank = document.getElementById('hud-rank');
+  const hrVal = document.getElementById('hr-val');
+  const btnMenu = document.getElementById('btn-menu');
+  const gauges = document.getElementById('gauges');
+  const staminaBar = document.getElementById('stamina-bar');
+  const rhythmMsg = document.getElementById('rhythm-msg');
+  const tapZones = document.getElementById('tap-zones');
+  const btnL = document.getElementById('btn-L');
+  const btnR = document.getElementById('btn-R');
+  const titleScreen = document.getElementById('title-screen');
+  const resultScreen = document.getElementById('result-screen');
+  const bestRecord = document.getElementById('best-record');
 
-  const manifest = {
-    name: 'EKIDEN 3D - 駅伝ゲーム',
-    short_name: 'EKIDEN 3D',
-    start_url: '.',
-    display: 'standalone',
-    background_color: '#1a1a2e',
-    theme_color: '#1a1a2e',
-    icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml' }]
+  // 種目設定
+  let selectedDist = 800;
+  const EVENT_SPEED = {
+    100: 10.6,
+    200: 9.8,
+    400: 8.6,
+    800: 7.4,
+    1500: 6.7,
+    5000: 5.9
   };
-  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-  document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
-})();
 
-// --- サウンド（Web Audio API）& バイブレーション ---
-let audioCtx = null;
-let soundEnabled = true;
-const soundBtn = document.getElementById('sound-btn');
-soundBtn.addEventListener('click', () => {
-  soundEnabled = !soundEnabled;
-  soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
-});
-
-function initAudio() {
-  if (!audioCtx) {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (AudioContext) audioCtx = new AudioContext();
+  function getBestKey(d) { return 'track_fps_best_' + d; }
+  function updateBestDisplay() {
+    const val = localStorage.getItem(getBestKey(selectedDist));
+    bestRecord.textContent = val ? `${selectedDist}m 自己ベスト: ${formatTime(parseFloat(val))}` : `${selectedDist}m 自己ベスト: なし`;
   }
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-}
-
-function vibrate(pattern) {
-  if (navigator.vibrate) navigator.vibrate(pattern);
-}
-
-function playTone(freq, duration, type = 'sine', vol = 0.12, endFreq = null) {
-  if (!soundEnabled || !audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  if (endFreq !== null) {
-    osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    const sStr = s < 10 ? '0' + s.toFixed(2) : s.toFixed(2);
+    return `${m}:${sStr}`;
   }
-  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + duration);
-}
 
-function sfxStart() {
-  // ピストル風の音
-  playTone(180, 0.25, 'sawtooth', 0.22, 40);
-  playTone(900, 0.08, 'square', 0.1, 120);
-  vibrate([60, 30, 60]);
-}
-function sfxDrink() {
-  playTone(520, 0.12, 'sine', 0.15, 880);
-  setTimeout(() => playTone(880, 0.14, 'sine', 0.12, 1180), 90);
-  vibrate(35);
-}
-function sfxBoost() {
-  playTone(300, 0.28, 'triangle', 0.18, 920);
-  vibrate([40, 20, 40]);
-}
-function sfxRelay(isGreat = false) {
-  if (isGreat) {
-    playTone(523, 0.1, 'triangle', 0.16);
-    setTimeout(() => playTone(659, 0.1, 'triangle', 0.16), 90);
-    setTimeout(() => playTone(784, 0.22, 'triangle', 0.18), 180);
-    vibrate([50, 30, 100]);
-  } else {
-    playTone(440, 0.14, 'sine', 0.12, 660);
-    vibrate(50);
-  }
-}
-function sfxFinish() {
-  [523, 659, 784, 1046].forEach((f, i) => {
-    setTimeout(() => playTone(f, 0.25, 'triangle', 0.16), i * 110);
+  document.querySelectorAll('.event-btn[data-dist]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.event-btn[data-dist]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedDist = parseInt(btn.dataset.dist, 10);
+      updateBestDisplay();
+    });
   });
-  vibrate([100, 50, 100, 50, 200]);
-}
+  updateBestDisplay();
 
-// --- ゲーム定数 ---
-const LEG_LENGTH = 200;
-const TOTAL_LEGS = 3;
-const TOTAL_DIST = LEG_LENGTH * TOTAL_LEGS;
-const ROAD_WIDTH = 12;
-const LANE_LIMIT = ROAD_WIDTH / 2 - 1.2;
+  // ゲーム状態
+  let state = 'title'; // 'title', 'countdown', 'running', 'finished'
+  let raceDist = 800;
+  let elapsed = 0;
+  let countdownTimer = 0;
+  let lastBeep = 4;
 
-const RUNNER_COLORS = [0xef4444, 0x3b82f6, 0x10b981];
-const RIVAL_COLORS = [0xa855f7, 0xf97316, 0x06b6d4];
+  // プレイヤー
+  let player = {
+    dist: 0,
+    speed: 0,
+    stamina: 100,
+    hr: 90,
+    lastSide: null,
+    lastTapTime: 0,
+    armPhase: 0,
+    armSide: 1,
+    bob: 0,
+    paceWindow: [],
+    rhythmText: '',
+    rhythmTimer: 0
+  };
 
-// --- 状態 ---
-let state = 'title';
-let time = 0;
-let leg = 0;
-let legTimes = [0, 0, 0];
-let lastLegStart = 0;
-let stamina = 100;
-let speed = 10;
-let boostTimer = 0;
-let relayZoneActive = false;
-let relayBonusUsed = false;
+  // ペーサー & ライバル
+  let runners = [];
+  function createRunners(dist) {
+    const base = EVENT_SPEED[dist];
+    runners = [
+      { name: 'PACE', lane: 0, dist: 0, baseSpeed: base * 1.03, color: '#eaff00', shorts: '#111', isPacer: true, phase: 0 },
+      { name: 'R1', lane: 1.05, dist: 0, baseSpeed: base * 0.99, color: '#ff3b30', shorts: '#1b1b1b', isPacer: false, phase: 1.2 },
+      { name: 'R2', lane: -0.95, dist: 0, baseSpeed: base * 0.96, color: '#007aff', shorts: '#222', isPacer: false, phase: 2.4 },
+      { name: 'R3', lane: 2.1, dist: 0, baseSpeed: base * 0.92, color: '#34c759', shorts: '#111', isPacer: false, phase: 3.1 }
+    ];
+  }
 
-const input = { left: false, right: false, dash: false };
-const keys = {};
-window.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.code === 'Space' && state === 'running') tryRelayBoost();
-});
-window.addEventListener('keyup', e => { keys[e.code] = false; });
-
-function bindTouchBtn(id, keyName) {
-  const el = document.getElementById(id);
-  const start = e => {
-    e.preventDefault();
+  function startRace() {
     initAudio();
-    input[keyName] = true;
-    el.classList.add('active');
-    if (keyName === 'dash') vibrate(20);
-  };
-  const end = e => {
-    e.preventDefault();
-    input[keyName] = false;
-    el.classList.remove('active');
-  };
-  el.addEventListener('touchstart', start, { passive: false });
-  el.addEventListener('touchend', end, { passive: false });
-  el.addEventListener('touchcancel', end, { passive: false });
-  el.addEventListener('mousedown', start);
-  el.addEventListener('mouseup', end);
-  el.addEventListener('mouseleave', end);
-}
-bindTouchBtn('btn-left', 'left');
-bindTouchBtn('btn-right', 'right');
-bindTouchBtn('btn-dash', 'dash');
+    raceDist = selectedDist;
+    elapsed = 0;
+    countdownTimer = 2.6;
+    lastBeep = 4;
+    player = {
+      dist: 0, speed: 0, stamina: 100, hr: 92,
+      lastSide: null, lastTapTime: 0,
+      armPhase: 0, armSide: 1, bob: 0,
+      paceWindow: [], rhythmText: '', rhythmTimer: 0
+    };
+    createRunners(raceDist);
 
-let touchStartX = null;
-const canvasContainer = document.getElementById('canvas-container');
-canvasContainer.addEventListener('touchstart', e => {
-  if (state !== 'running') return;
-  touchStartX = e.touches[0].clientX;
-}, { passive: true });
-canvasContainer.addEventListener('touchmove', e => {
-  if (state !== 'running' || touchStartX === null) return;
-  const currentX = e.touches[0].clientX;
-  const dx = currentX - touchStartX;
-  player.group.position.x += dx * 0.045;
-  player.group.position.x = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, player.group.position.x));
-  touchStartX = currentX;
-}, { passive: true });
-canvasContainer.addEventListener('touchend', () => { touchStartX = null; });
-
-// --- Three.js セットアップ ---
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 38, 160);
-
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 250);
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-canvasContainer.appendChild(renderer.domElement);
-
-scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-const sun = new THREE.DirectionalLight(0xfffbeb, 1.0);
-sun.position.set(25, 50, 35);
-scene.add(sun);
-
-// --- ランナー生成 ---
-function createRunnerMesh(colorHex) {
-  const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd5b5 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.4), bodyMat);
-  torso.position.y = 1.25;
-  group.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), skinMat);
-  head.position.y = 1.98;
-  group.add(head);
-
-  const tasuki = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 1.05, 0.46),
-    new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.4 })
-  );
-  tasuki.position.set(0, 1.25, 0);
-  tasuki.rotation.z = 0.65;
-  group.add(tasuki);
-
-  const legGeo = new THREE.BoxGeometry(0.22, 0.75, 0.22);
-  const leftLeg = new THREE.Mesh(legGeo, darkMat);
-  leftLeg.position.set(-0.18, 0.45, 0);
-  const rightLeg = new THREE.Mesh(legGeo, darkMat);
-  rightLeg.position.set(0.18, 0.45, 0);
-  group.add(leftLeg, rightLeg);
-
-  const armGeo = new THREE.BoxGeometry(0.18, 0.6, 0.18);
-  const leftArm = new THREE.Mesh(armGeo, skinMat);
-  leftArm.position.set(-0.48, 1.25, 0);
-  const rightArm = new THREE.Mesh(armGeo, skinMat);
-  rightArm.position.set(0.48, 1.25, 0);
-  group.add(leftArm, rightArm);
-
-  return { group, leftLeg, rightLeg, leftArm, rightArm, torso };
-}
-
-function animateRunner(r, t, speedFactor) {
-  const swing = Math.sin(t * speedFactor) * 0.7;
-  r.leftLeg.rotation.x = swing;
-  r.rightLeg.rotation.x = -swing;
-  r.leftArm.rotation.x = -swing * 0.9;
-  r.rightArm.rotation.x = swing * 0.9;
-  r.group.position.y = Math.abs(Math.sin(t * speedFactor * 2)) * 0.12;
-}
-
-// --- コース生成 ---
-const envGroup = new THREE.Group();
-scene.add(envGroup);
-
-const road = new THREE.Mesh(
-  new THREE.PlaneGeometry(ROAD_WIDTH, TOTAL_DIST + 120),
-  new THREE.MeshStandardMaterial({ color: 0x334155 })
-);
-road.rotation.x = -Math.PI / 2;
-road.position.z = -TOTAL_DIST / 2;
-envGroup.add(road);
-
-const grass = new THREE.Mesh(
-  new THREE.PlaneGeometry(140, TOTAL_DIST + 120),
-  new THREE.MeshStandardMaterial({ color: 0x4ade80 })
-);
-grass.rotation.x = -Math.PI / 2;
-grass.position.set(0, -0.05, -TOTAL_DIST / 2);
-envGroup.add(grass);
-
-for (let z = 20; z > -TOTAL_DIST - 40; z -= 8) {
-  const dash = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.25, 4),
-    new THREE.MeshBasicMaterial({ color: 0xffffff })
-  );
-  dash.rotation.x = -Math.PI / 2;
-  dash.position.set(0, 0.02, z);
-  envGroup.add(dash);
-}
-
-const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
-const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d });
-for (let z = 10; z > -TOTAL_DIST - 30; z -= 16) {
-  [-1, 1].forEach(side => {
-    const x = side * (ROAD_WIDTH / 2 + 2.5);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.2), trunkMat);
-    trunk.position.set(x, 1.1, z);
-    envGroup.add(trunk);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.6, 4.2, 6), leafMat);
-    crown.position.set(x, 3.6, z);
-    envGroup.add(crown);
-  });
-}
-
-function createGate(z, color) {
-  const mat = new THREE.MeshStandardMaterial({ color });
-  const left = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7, 0.8), mat);
-  left.position.set(-ROAD_WIDTH / 2, 3.5, z);
-  const right = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7, 0.8), mat);
-  right.position.set(ROAD_WIDTH / 2, 3.5, z);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 1.2, 1.2, 1), mat);
-  top.position.set(0, 6.8, z);
-  const line = new THREE.Mesh(
-    new THREE.PlaneGeometry(ROAD_WIDTH, 1.2),
-    new THREE.MeshBasicMaterial({ color })
-  );
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(0, 0.03, z);
-  envGroup.add(left, right, top, line);
-}
-createGate(-LEG_LENGTH, 0xfbbf24);
-createGate(-LEG_LENGTH * 2, 0xfbbf24);
-createGate(-TOTAL_DIST, 0xef4444);
-
-// --- アイテム ---
-let items = [];
-function spawnItems() {
-  items.forEach(it => scene.remove(it.mesh));
-  items = [];
-  for (let z = -30; z > -TOTAL_DIST + 20; z -= 26) {
-    const laneX = (Math.random() - 0.5) * (ROAD_WIDTH - 3);
-    const isBoost = Math.random() > 0.55;
-    let mesh;
-    if (isBoost) {
-      mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(2.3, 0.14, 3.5),
-        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.7 })
-      );
-      mesh.position.set(laneX, 0.07, z);
-    } else {
-      mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.5, 0.4, 1.1, 8),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5 })
-      );
-      mesh.position.set(laneX, 0.7, z);
-    }
-    scene.add(mesh);
-    items.push({ type: isBoost ? 'boost' : 'drink', x: laneX, z, mesh, active: true });
+    titleScreen.style.display = 'none';
+    resultScreen.style.display = 'none';
+    hud.style.display = 'block';
+    btnMenu.style.display = 'block';
+    gauges.style.display = 'block';
+    tapZones.style.display = 'flex';
+    state = 'countdown';
+    rhythmMsg.textContent = 'READY...';
   }
-}
 
-const player = createRunnerMesh(RUNNER_COLORS[0]);
-scene.add(player.group);
-
-const rivals = RIVAL_COLORS.map((col, idx) => {
-  const r = createRunnerMesh(col);
-  scene.add(r.group);
-  return { ...r, baseSpeed: 13.4 + idx * 0.9, x: -3 + idx * 3, z: -2 };
-});
-
-// UI参照
-const legDisplay = document.getElementById('leg-display');
-const rankDisplay = document.getElementById('rank-display');
-const distDisplay = document.getElementById('dist-display');
-const progressFill = document.getElementById('progress-fill');
-const timeDisplay = document.getElementById('time-display');
-const staminaFill = document.getElementById('stamina-fill');
-const speedDisplay = document.getElementById('speed-display');
-const runnerColorBadge = document.getElementById('runner-color');
-const centerMsg = document.getElementById('center-msg');
-const relayBtn = document.getElementById('relay-btn');
-const overlay = document.getElementById('overlay');
-const startBtn = document.getElementById('start-btn');
-const resultStats = document.getElementById('result-stats');
-
-function showMessage(text, color = '#fbbf24') {
-  centerMsg.textContent = text;
-  centerMsg.style.color = color;
-  centerMsg.classList.add('show');
-  setTimeout(() => centerMsg.classList.remove('show'), 1100);
-}
-
-function formatTime(sec) {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  const ms = Math.floor((sec % 1) * 100);
-  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(ms).padStart(2,'0')}`;
-}
-
-function tryRelayBoost() {
-  if (relayZoneActive && !relayBonusUsed) {
-    relayBonusUsed = true;
-    boostTimer = 2.6;
-    stamina = Math.min(100, stamina + 22);
-    sfxRelay(true);
-    showMessage('GREAT RELAY! +加速', '#4ade80');
-    relayBtn.style.display = 'none';
+  function goMenu() {
+    state = 'title';
+    hud.style.display = 'none';
+    btnMenu.style.display = 'none';
+    gauges.style.display = 'none';
+    tapZones.style.display = 'none';
+    resultScreen.style.display = 'none';
+    titleScreen.style.display = 'flex';
+    updateBestDisplay();
   }
-}
-relayBtn.addEventListener('touchstart', e => { e.preventDefault(); tryRelayBoost(); }, { passive: false });
-relayBtn.addEventListener('click', tryRelayBoost);
 
-function resetGame() {
-  initAudio();
-  time = 0; leg = 0; legTimes = [0, 0, 0]; lastLegStart = 0;
-  stamina = 100; speed = 11; boostTimer = 0;
-  relayZoneActive = false; relayBonusUsed = false;
+  document.getElementById('btn-start').addEventListener('click', startRace);
+  document.getElementById('btn-retry').addEventListener('click', startRace);
+  document.getElementById('btn-back').addEventListener('click', goMenu);
+  btnMenu.addEventListener('click', goMenu);
 
-  player.group.position.set(0, 0, 0);
-  player.torso.material.color.setHex(RUNNER_COLORS[0]);
-  runnerColorBadge.style.background = '#' + RUNNER_COLORS[0].toString(16).padStart(6, '0');
+  // スピードスターズ風・左右交互タップ処理
+  function handleTap(side) {
+    if (state !== 'running') return;
+    initAudio();
+    const now = performance.now();
+    const dtTap = player.lastTapTime ? (now - player.lastTapTime) / 1000 : 0.25;
+    player.lastTapTime = now;
 
-  rivals.forEach((r, idx) => {
-    r.x = (idx - 1) * 3.2; r.z = -1 - idx * 0.5;
-    r.group.position.set(r.x, 0, r.z);
-  });
+    // ボタン光らせる
+    const btn = side === 'L' ? btnL : btnR;
+    btn.classList.add('active');
+    setTimeout(() => btn.classList.remove('active'), 90);
 
-  spawnItems();
-  overlay.style.display = 'none';
-  resultStats.style.display = 'none';
-  relayBtn.style.display = 'none';
-  state = 'running';
-  sfxStart();
-  showMessage('START!', '#ffffff');
-}
-startBtn.addEventListener('click', resetGame);
+    const maxSpeed = EVENT_SPEED[raceDist] * 1.18;
+    const staminaFactor = 0.58 + 0.42 * (player.stamina / 100);
 
-function adjustCamera() {
-  const aspect = window.innerWidth / window.innerHeight;
-  camera.aspect = aspect;
-  camera.fov = aspect < 1 ? 74 : 60;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-}
-window.addEventListener('resize', adjustCamera);
-adjustCamera();
-
-const clock = new THREE.Clock();
-function update() {
-  requestAnimationFrame(update);
-  const dt = Math.min(clock.getDelta(), 0.05);
-
-  if (state === 'running') {
-    time += dt;
-
-    const moveLeft = input.left || keys['ArrowLeft'] || keys['KeyA'];
-    const moveRight = input.right || keys['ArrowRight'] || keys['KeyD'];
-    const dashing = input.dash || keys['ArrowUp'] || keys['KeyW'] || keys['ShiftLeft'];
-
-    if (moveLeft) player.group.position.x -= 9.5 * dt;
-    if (moveRight) player.group.position.x += 9.5 * dt;
-    player.group.position.x = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, player.group.position.x));
-
-    if (boostTimer > 0) boostTimer -= dt;
-    let targetSpeed = 12.2;
-    if (dashing && stamina > 2) {
-      targetSpeed = 19.0;
-      stamina -= 26 * dt;
-    } else if (stamina < 10) {
-      targetSpeed = 8.2;
-      stamina += 12 * dt;
+    if (player.lastSide === side) {
+      // 同じ足連打は失速
+      player.speed *= 0.84;
+      player.rhythmText = '交互にタップ！';
+      player.rhythmTimer = 0.6;
+      playStep(0.7, 0.05);
     } else {
-      stamina += 11 * dt;
-    }
-    if (boostTimer > 0) targetSpeed += 6.5;
+      // 交互タップ成功
+      player.lastSide = side;
+      player.armSide = side === 'L' ? -1 : 1;
+      player.armPhase = 1.0;
 
-    stamina = Math.max(0, Math.min(100, stamina));
-    speed += (targetSpeed - speed) * 6 * dt;
-    player.group.position.z -= speed * dt;
-
-    animateRunner(player, time, speed * 0.9);
-
-    let rank = 1;
-    rivals.forEach((r, idx) => {
-      const variance = Math.sin(time * 0.7 + idx * 2) * 1.4;
-      r.z -= (r.baseSpeed + variance) * dt;
-      r.x += Math.sin(time * 0.5 + idx) * 1.2 * dt;
-      r.x = Math.max(-LANE_LIMIT, Math.min(LANE_LIMIT, r.x));
-      r.group.position.set(r.x, 0, r.z);
-      animateRunner(r, time, (r.baseSpeed + variance) * 0.85);
-      if (r.z < player.group.position.z) rank++;
-    });
-
-    items.forEach(it => {
-      if (!it.active) return;
-      if (it.type === 'drink') it.mesh.rotation.y += 2 * dt;
-      const dx = Math.abs(it.x - player.group.position.x);
-      const dz = Math.abs(it.z - player.group.position.z);
-      if (dx < 1.4 && dz < 1.7) {
-        it.active = false;
-        it.mesh.visible = false;
-        if (it.type === 'drink') {
-          stamina = Math.min(100, stamina + 38);
-          sfxDrink();
-          showMessage('給水 +38%', '#38bdf8');
-        } else {
-          boostTimer = 2.0;
-          sfxBoost();
-          showMessage('SPEED UP!', '#fb923c');
-        }
-      }
-    });
-
-    const dist = Math.min(TOTAL_DIST, -player.group.position.z);
-    const nextRelayDist = (leg + 1) * LEG_LENGTH;
-    if (leg < TOTAL_LEGS - 1) {
-      if (dist >= nextRelayDist - 22 && dist <= nextRelayDist + 2) {
-        relayZoneActive = true;
-        if (!relayBonusUsed) relayBtn.style.display = 'block';
+      // リズム評価
+      const ideal = raceDist <= 200 ? 0.14 : (raceDist <= 800 ? 0.19 : 0.23);
+      const diff = Math.abs(dtTap - ideal);
+      let boost = 0;
+      if (diff < 0.065) {
+        boost = 1.28;
+        player.rhythmText = 'PERFECT!!';
+        playStep(1.18, 0.09);
+      } else if (diff < 0.13) {
+        boost = 1.0;
+        player.rhythmText = 'GOOD';
+        playStep(1.0, 0.07);
       } else {
-        relayZoneActive = false;
-        relayBtn.style.display = 'none';
+        boost = 0.72;
+        player.rhythmText = '';
+        playStep(0.9, 0.06);
       }
+      player.rhythmTimer = 0.45;
 
-      if (dist >= nextRelayDist) {
-        legTimes[leg] = time - lastLegStart;
-        lastLegStart = time;
-        leg++;
-        stamina = 100;
-        if (!relayBonusUsed) sfxRelay(false);
-        relayBonusUsed = false;
-        relayZoneActive = false;
-        relayBtn.style.display = 'none';
-        player.torso.material.color.setHex(RUNNER_COLORS[leg]);
-        runnerColorBadge.style.background = '#' + RUNNER_COLORS[leg].toString(16).padStart(6, '0');
-        showMessage(`第${leg + 1}区 スタート！`, '#fbbf24');
-      }
+      const accel = (raceDist <= 200 ? 1.55 : 0.95) * boost * staminaFactor;
+      player.speed = Math.min(maxSpeed * staminaFactor, player.speed + accel);
+
+      // スタミナ消費（長距離ほどペース配分が重要）
+      const drainBase = raceDist <= 200 ? 0.6 : (raceDist <= 800 ? 0.55 : (raceDist <= 1500 ? 0.36 : 0.16));
+      const overSpeedRatio = Math.max(0, (player.speed / EVENT_SPEED[raceDist]) - 0.88);
+      player.stamina = Math.max(0, player.stamina - drainBase * (0.4 + overSpeedRatio * 3.8));
+      if (navigator.vibrate) navigator.vibrate(8);
     }
-
-    if (dist >= TOTAL_DIST) {
-      legTimes[leg] = time - lastLegStart;
-      state = 'finished';
-      sfxFinish();
-      overlay.style.display = 'flex';
-      document.getElementById('overlay-title').textContent = `FINISH! ${rank}位`;
-      document.getElementById('overlay-desc').textContent = 'お疲れさまでした！';
-      resultStats.style.display = 'block';
-      resultStats.innerHTML =
-        `総合タイム: <b style="color:#fbbf24">${formatTime(time)}</b><br>` +
-        `1区: ${formatTime(legTimes[0])}<br>2区: ${formatTime(legTimes[1])}<br>3区: ${formatTime(legTimes[2])}`;
-      startBtn.textContent = 'もう一度走る';
-    }
-
-    legDisplay.textContent = `第${leg + 1}区`;
-    rankDisplay.textContent = rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : '4th';
-    distDisplay.textContent = `${Math.floor(dist)}m / ${TOTAL_DIST}m`;
-    progressFill.style.width = `${(dist / TOTAL_DIST) * 100}%`;
-    timeDisplay.textContent = formatTime(time);
-    staminaFill.style.width = `${stamina}%`;
-    staminaFill.classList.toggle('low', stamina < 25);
-    speedDisplay.textContent = `${speed.toFixed(1)} m/s`;
   }
 
-  const targetCamPos = new THREE.Vector3(
-    player.group.position.x * 0.45,
-    4.8,
-    player.group.position.z + 9.2
-  );
-  camera.position.lerp(targetCamPos, 0.14);
-  camera.lookAt(player.group.position.x * 0.3, 1.8, player.group.position.z - 8);
+  // タッチ / クリック / キーボード操作
+  function onPointer(e) {
+    if (state !== 'running') return;
+    if (e.target.id === 'btn-menu') return;
+    e.preventDefault();
+    const x = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0].clientX);
+    if (x === undefined) return;
+    handleTap(x < W / 2 ? 'L' : 'R');
+  }
+  canvas.addEventListener('touchstart', onPointer, { passive: false });
+  canvas.addEventListener('mousedown', onPointer);
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.key === 'a' || e.key === 'ArrowLeft') handleTap('L');
+    if (e.key === 'd' || e.key === 'ArrowRight') handleTap('R');
+  });
 
-  renderer.render(scene, camera);
-}
+  // トラックのカーブ計算（1周400m：直線100m + カーブ100m + 直線100m + カーブ100m）
+  function getCurvature(d) {
+    const lap = ((d % 400) + 400) % 400;
+    if (lap >= 100 && lap < 200) return -0.95; // 左カーブ
+    if (lap >= 300 && lap < 400) return -0.95; // 左カーブ
+    return 0;
+  }
 
-update();
+  // 描画：スタジアム＆一人称トラック
+  function drawScene(dt) {
+    const horizon = H * 0.44 + Math.sin(player.bob * 2) * (player.speed * 0.8);
+    const curve = getCurvature(player.dist);
+
+    // 1. 空（曇り〜晴れのスタジアム上部）
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon);
+    skyGrad.addColorStop(0, '#c8d6e5');
+    skyGrad.addColorStop(0.6, '#eef2f5');
+    skyGrad.addColorStop(1, '#dce4ec');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, horizon);
+
+    // 2. スタジアム観客席（曲線屋根＋観客ドット）
+    const roofY = horizon - H * 0.14;
+    ctx.fillStyle = '#1d1f24';
+    ctx.beginPath();
+    ctx.moveTo(0, roofY + curve * 18);
+    ctx.quadraticCurveTo(W * 0.5, roofY - 12, W, roofY - curve * 18);
+    ctx.lineTo(W, horizon);
+    ctx.lineTo(0, horizon);
+    ctx.closePath();
+    ctx.fill();
+
+    // 観客席の色帯
+    ctx.fillStyle = '#4f3a2a';
+    ctx.fillRect(0, horizon - H * 0.085, W, H * 0.085);
+    const seatRows = 6;
+    for (let r = 0; r < seatRows; r++) {
+      const y = horizon - H * 0.08 + r * (H * 0.012);
+      const scrollX = (player.dist * 6 + curve * 80) % 24;
+      for (let x = -scrollX; x < W + 24; x += 12) {
+        const hash = Math.abs(Math.sin((x + r * 37) * 12.9898));
+        ctx.fillStyle = hash > 0.7 ? '#f4d35e' : (hash > 0.4 ? '#d95d39' : (hash > 0.2 ? '#e0e0e0' : '#3d5a80'));
+        ctx.fillRect(x, y, 7, 5);
+      }
+    }
+    // スタジアム壁・看板
+    ctx.fillStyle = '#111418';
+    ctx.fillRect(0, horizon - 12, W, 12);
+
+    // 3. グラウンドベース（タータン赤）
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, horizon, W, H - horizon);
+
+    // 遠近トラック（左が緑のインフィールド、中央〜右が赤タータン＋白線）
+    const slices = 44;
+    const trackWidthBottom = W * 1.45;
+    for (let i = slices; i >= 1; i--) {
+      const t1 = i / slices;
+      const t2 = (i - 1) / slices;
+      const y1 = horizon + (H - horizon) * (t1 * t1);
+      const y2 = horizon + (H - horizon) * (t2 * t2);
+      const z1 = 1 / Math.max(t1, 0.03);
+      const z2 = 1 / Math.max(t2, 0.03);
+
+      const d1 = player.dist + z1 * 1.6;
+      const d2 = player.dist + z2 * 1.6;
+      const shift1 = curve * Math.pow(1 - t1, 2) * W * 0.24;
+      const shift2 = curve * Math.pow(1 - t2, 2) * W * 0.24;
+
+      const cx1 = W * 0.5 + shift1;
+      const cx2 = W * 0.5 + shift2;
+      const halfW1 = trackWidthBottom * 0.5 * t1;
+      const halfW2 = trackWidthBottom * 0.5 * t2;
+
+      // 左インフィールドの芝生
+      ctx.fillStyle = (Math.floor(d1 * 0.4) % 2 === 0) ? '#1f8a22' : '#1b7a1e';
+      ctx.beginPath();
+      ctx.moveTo(0, y1);
+      ctx.lineTo(cx1 - halfW1 * 0.46, y1);
+      ctx.lineTo(cx2 - halfW2 * 0.46, y2);
+      ctx.lineTo(0, y2);
+      ctx.closePath();
+      ctx.fill();
+
+      // タータンの質感ストライプ
+      ctx.fillStyle = (Math.floor(d1 * 0.5) % 2 === 0) ? '#c81e1e' : '#b21818';
+      ctx.beginPath();
+      ctx.moveTo(cx1 - halfW1 * 0.46, y1);
+      ctx.lineTo(W, y1);
+      ctx.lineTo(W, y2);
+      ctx.lineTo(cx2 - halfW2 * 0.46, y2);
+      ctx.closePath();
+      ctx.fill();
+
+      // レーン白線
+      const lanes = [-0.46, -0.15, 0.16, 0.47, 0.78];
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      lanes.forEach(l => {
+        ctx.lineWidth = Math.max(1, 5.5 * t1);
+        ctx.beginPath();
+        ctx.moveTo(cx1 + halfW1 * l, y1);
+        ctx.lineTo(cx2 + halfW2 * l, y2);
+        ctx.stroke();
+      });
+
+      // 100mごとの距離ライン
+      if (Math.floor(d1 / 100) !== Math.floor(d2 / 100)) {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = Math.max(1.5, 6 * t1);
+        ctx.beginPath();
+        ctx.moveTo(cx1 - halfW1 * 0.46, y1);
+        ctx.lineTo(W, y1);
+        ctx.stroke();
+      }
+    }
+
+    // 4. 前のランナー描画（遠くのランナーから順に）
+    const sorted = runners
+      .map(r => ({ r, rel: r.dist - player.dist }))
+      .filter(o => o.rel > 1.2 && o.rel < 75)
+      .sort((a, b) => b.rel - a.rel);
+
+    sorted.forEach(({ r, rel }) => {
+      const p = 1 / (1 + rel * 0.14);
+      const t = Math.pow(p, 1.35);
+      const y = horizon + (H - horizon) * (t * 0.85);
+      const curveOffset = curve * Math.pow(1 - t, 1.6) * W * 0.28;
+      const x = W * 0.5 + curveOffset + r.lane * W * 0.18 * t;
+      const scale = Math.max(0.18, t * 2.15);
+
+      drawRunner(x, y, scale, r);
+    });
+
+    // 5. プレイヤーの影（画像風・手前のトラック上）
+    const shadowBob = Math.sin(player.bob * 2) * 8;
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 0, 0, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(W * 0.59, H * 0.72 + shadowBob, 34, 85, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 6. 一人称視点の「自分の腕」（画像のように左下・右下に大きく振られる）
+    drawFirstPersonArms();
+  }
+
+  function drawRunner(x, y, s, r) {
+    const legSwing = Math.sin(r.phase) * 14 * s;
+    const armSwing = Math.cos(r.phase) * 10 * s;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 影
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2 * s, 14 * s, 4 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 脚
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#d49b6a';
+    ctx.lineWidth = 7 * s;
+    ctx.beginPath();
+    ctx.moveTo(-6 * s, -28 * s);
+    ctx.lineTo(-7 * s + legSwing * 0.3, -4 * s - Math.max(0, legSwing * 0.5));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(6 * s, -28 * s);
+    ctx.lineTo(7 * s - legSwing * 0.3, -4 * s - Math.max(0, -legSwing * 0.5));
+    ctx.stroke();
+
+    // シューズ
+    ctx.fillStyle = r.isPacer ? '#eaff00' : '#fff';
+    ctx.beginPath();
+    ctx.arc(-7 * s + legSwing * 0.3, -2 * s - Math.max(0, legSwing * 0.5), 4.5 * s, 0, Math.PI * 2);
+    ctx.arc(7 * s - legSwing * 0.3, -2 * s - Math.max(0, -legSwing * 0.5), 4.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    // パンツ
+    ctx.fillStyle = r.shorts;
+    ctx.fillRect(-13 * s, -42 * s, 26 * s, 17 * s);
+
+    // 腕
+    ctx.strokeStyle = '#d49b6a';
+    ctx.lineWidth = 5.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(-14 * s, -68 * s);
+    ctx.lineTo(-22 * s, -48 * s + armSwing);
+    ctx.moveTo(14 * s, -68 * s);
+    ctx.lineTo(22 * s, -48 * s - armSwing);
+    ctx.stroke();
+
+    // 上半身（シングレット）
+    ctx.fillStyle = r.color;
+    ctx.beginPath();
+    ctx.roundRect(-15 * s, -72 * s, 30 * s, 34 * s, 6 * s);
+    ctx.fill();
+
+    // ゼッケン（PACEなど）
+    if (r.isPacer) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(-11 * s, -60 * s, 22 * s, 13 * s);
+      ctx.fillStyle = '#111';
+      ctx.font = `900 ${Math.max(5, 8.2 * s)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PACE', 0, -53.5 * s);
+    }
+
+    // 頭
+    ctx.fillStyle = '#d49b6a';
+    ctx.beginPath();
+    ctx.arc(0, -82 * s, 10.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // 髪
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath();
+    ctx.arc(0, -84 * s, 10.5 * s, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawFirstPersonArms() {
+    const swing = Math.sin(player.bob);
+    const leftLift = Math.max(-0.2, swing);
+    const rightLift = Math.max(-0.2, -swing);
+
+    // 左腕
+    if (leftLift > 0.05) {
+      ctx.save();
+      ctx.translate(W * 0.06, H * 0.94);
+      ctx.rotate(-0.55 - leftLift * 0.22);
+      const gradL = ctx.createLinearGradient(0, 0, 260, -120);
+      gradL.addColorStop(0, '#c68642');
+      gradL.addColorStop(0.6, '#e0ac69');
+      gradL.addColorStop(1, '#f1c27d');
+      ctx.fillStyle = gradL;
+      ctx.beginPath();
+      ctx.roundRect(-24, -26, 230 * (0.65 + leftLift * 0.45), 42, 22);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 右腕
+    if (rightLift > 0.05) {
+      ctx.save();
+      ctx.translate(W * 0.94, H * 0.94);
+      ctx.rotate(Math.PI + 0.55 + rightLift * 0.22);
+      const gradR = ctx.createLinearGradient(0, 0, 260, -120);
+      gradR.addColorStop(0, '#c68642');
+      gradR.addColorStop(0.6, '#e0ac69');
+      gradR.addColorStop(1, '#f1c27d');
+      ctx.fillStyle = gradR;
+      ctx.beginPath();
+      ctx.roundRect(-24, -26, 230 * (0.65 + rightLift * 0.45), 42, 22);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // メインループ
+  let lastFrame = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    if (state === 'countdown') {
+      countdownTimer -= dt;
+      const ceil = Math.ceil(countdownTimer);
+      if (ceil < lastBeep && ceil >= 1) {
+        lastBeep = ceil;
+        playBeep(520, 0.12);
+        rhythmMsg.textContent = ceil + '';
+      }
+      if (countdownTimer <= 0) {
+        state = 'running';
+        playBeep(1040, 0.22);
+        rhythmMsg.textContent = 'GO!! 左右交互にタップ！';
+        player.rhythmTimer = 1.0;
+      }
+    } else if (state === 'running') {
+      elapsed += dt;
+
+      // 自然減速（タップし続けると加速維持）
+      const drag = raceDist <= 200 ? 2.1 : 1.35;
+      player.speed = Math.max(0, player.speed - drag * dt);
+      player.dist += player.speed * dt;
+      player.bob += player.speed * dt * 1.15;
+
+      // スタミナ自然回復（ゆっくり走っている時）
+      if (player.speed < EVENT_SPEED[raceDist] * 0.85) {
+        player.stamina = Math.min(100, player.stamina + 4.5 * dt);
+      }
+
+      // 心拍数シミュレーション
+      const targetHR = Math.min(198, Math.round(92 + (player.speed / EVENT_SPEED[raceDist]) * 68 + (100 - player.stamina) * 0.42));
+      player.hr += (targetHR - player.hr) * dt * 2.5;
+
+      // ペース計算（直近1.5秒の平均）
+      player.paceWindow.push({ t: elapsed, v: player.speed });
+      while (player.paceWindow.length && elapsed - player.paceWindow[0].t > 1.5) player.paceWindow.shift();
+      const avgV = player.paceWindow.reduce((a, b) => a + b.v, 0) / Math.max(1, player.paceWindow.length);
+
+      // ライバル＆ペーサー更新
+      runners.forEach(r => {
+        const wobble = Math.sin(elapsed * 1.2 + r.phase) * 0.18;
+        const kick = (raceDist - r.dist < 100 && !r.isPacer) ? 1.06 : 1.0;
+        r.dist += (r.baseSpeed + wobble) * kick * dt;
+        r.phase += (r.baseSpeed + wobble) * dt * 2.1;
+      });
+
+      // 順位計算
+      let rank = 1;
+      runners.forEach(r => { if (r.dist > player.dist) rank++; });
+
+      // HUD更新
+      const left = Math.max(0, Math.ceil(raceDist - player.dist));
+      hudDist.textContent = left;
+      hudTime.textContent = formatTime(elapsed);
+      hudPace.textContent = avgV > 1.2 ? `${(100 / avgV).toFixed(1)} 秒/100m` : `--.- 秒/100m`;
+      hudRank.textContent = `${rank}位`;
+      hrVal.textContent = Math.round(player.hr);
+      staminaBar.style.width = `${player.stamina}%`;
+
+      if (player.rhythmTimer > 0) {
+        player.rhythmTimer -= dt;
+        rhythmMsg.textContent = player.rhythmText;
+      } else {
+        rhythmMsg.textContent = '';
+      }
+
+      // ゴール判定
+      if (player.dist >= raceDist) {
+        state = 'finished';
+        playBeep(1200, 0.35);
+        showResult(rank, elapsed);
+      }
+    }
+
+    drawScene(dt);
+    requestAnimationFrame(loop);
+  }
+
+  function showResult(rank, time) {
+    hud.style.display = 'none';
+    btnMenu.style.display = 'none';
+    gauges.style.display = 'none';
+    tapZones.style.display = 'none';
+    resultScreen.style.display = 'flex';
+
+    document.getElementById('res-event').textContent = `${raceDist}m`;
+    document.getElementById('res-rank').textContent = `${rank}位`;
+    document.getElementById('res-time').textContent = formatTime(time);
+    const avg100 = (time / (raceDist / 100)).toFixed(1);
+    document.getElementById('res-pace').textContent = `平均 ${avg100} 秒/100m`;
+
+    const key = getBestKey(raceDist);
+    const prev = localStorage.getItem(key);
+    const nb = document.getElementById('res-newbest');
+    if (!prev || time < parseFloat(prev)) {
+      localStorage.setItem(key, time.toFixed(2));
+      nb.textContent = '★ 自己ベスト更新！ ★';
+    } else {
+      nb.textContent = `自己ベスト: ${formatTime(parseFloat(prev))}`;
+    }
+  }
+
+  requestAnimationFrame(loop);
+})();
 </script>
 </body>
 </html>
